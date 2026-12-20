@@ -61,7 +61,7 @@ module Legion
       private
 
       def append_output(message:)
-        message = message.to_s
+        message = message.to_s.b
         flush_output_batch if @output_batch.bytesize + message.bytesize > MAX_BATCH_BYTES
         if message.bytesize > MAX_BATCH_BYTES
           @logdev.write(message)
@@ -74,7 +74,7 @@ module Legion
       def flush_output_batch
         return if @output_batch.empty?
 
-        @logdev.write(@output_batch)
+        @logdev.write(@output_batch.dup)
         @output_batch.clear
       end
 
