@@ -29,6 +29,7 @@ module Legion
         if writer.current_thread?
           return append_output(message: format_message(format_severity(severity), Time.now, progname, message))
         end
+        return append_output(message: format_message(format_severity(severity), Time.now, progname, message)) if writer.current_thread?
 
         enqueue_output(severity: severity, message: message, progname: progname)
       end
@@ -60,6 +61,7 @@ module Legion
 
       private
 
+      # rubocop:disable Naming/PredicateMethod
       def append_output(message:)
         message = message.to_s.b
         flush_output_batch if @output_batch.bytesize + message.bytesize > MAX_BATCH_BYTES
@@ -70,6 +72,7 @@ module Legion
         end
         true
       end
+      # rubocop:enable Naming/PredicateMethod
 
       def flush_output_batch
         return if @output_batch.empty?

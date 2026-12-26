@@ -483,6 +483,8 @@ module Legion
           lex_segments:  lex_segs,
           caller_offset: 4
         )
+        overrides = Thread.current[:legion_log_exception_context]
+        event.merge!(overrides) unless overrides.nil?
         { level: level, event: event }
       end
 

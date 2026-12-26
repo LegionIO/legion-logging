@@ -2,6 +2,6 @@
 
 module Legion
   module Logging
-    VERSION = '1.5.22'
+    VERSION = '1.5.23'
   end
 end

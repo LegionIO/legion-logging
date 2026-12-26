@@ -1,5 +1,10 @@
 # Legion::Logging Changelog
 
+## [1.5.23] - 2026-12-26
+
+### Added
+- Forward `exception_class` and `operation` on ordinary exception hook events for both synchronous and asynchronous logging.
+
 ## [1.5.22] - 2026-12-20
 
 ### Added
