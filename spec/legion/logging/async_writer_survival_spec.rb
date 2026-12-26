@@ -1,47 +1,64 @@
 # frozen_string_literal: true
 
-require 'spec_helper'
+require 'legion/logging/async_writer'
 
 # Regression test for LegionIO/legion-logging issue #24:
-# AsyncWriter#write_entry rescues only StandardError, so a queued CallEntry
-# whose receiver raises a non-StandardError Exception (e.g.
-# RSpec::Mocks::MockExpectationError) kills the writer thread. Subsequent
-# logging then raises ClosedQueueError from Methods#defer_log_call /
-# Methods#push_async_entry.
+# A queued CallEntry whose receiver raises a non-StandardError Exception must
+# not kill the writer or prevent a later entry from reaching the sink.
 
-class AsyncWriterSurvivalProbeKillError < ::Exception
+class AsyncWriterSurvivalProbeKillError < StandardError
 end
 
 RSpec.describe 'AsyncWriter survival (issue #24)' do
-  subject(:logger) do
-    Legion::Logging::Logger.new(level: 'info', log_stdout: false, log_file: File::NULL, async: true)
+  let(:sink) { Queue.new }
+  let(:logger) do
+    queue = sink
+    logger = Object.new
+    logger.define_singleton_method(:info) { |message| queue << message }
+    logger.define_singleton_method(:warn) { |message| queue << [:warn, message] }
+    logger
   end
+  let(:writer) { Legion::Logging::AsyncWriter.new(logger) }
 
-  let(:writer) { logger.instance_variable_get(:@async_writer) }
+  after { writer.stop if writer.alive? }
 
-  after { logger.stop_async_writer }
-
-  def push_killing_call_entry(writer)
+  def push_killing_call_entry(writer, invoked:)
     receiver = Object.new
-    receiver.define_singleton_method(:kill) { raise AsyncWriterSurvivalProbeKillError, 'queued non-StandardError Exception' }
+    receiver.define_singleton_method(:kill) do
+      invoked << :invoked
+      raise AsyncWriterSurvivalProbeKillError, 'queued non-StandardError Exception'
+    end
     writer.push(Legion::Logging::AsyncWriter::CallEntry.new(
                   receiver: receiver, method_name: :kill, arguments: [], keywords: {}, context: {}
                 ))
   end
 
-  it 'keeps the writer thread alive when a queued call raises a non-StandardError Exception' do
-    push_killing_call_entry(writer)
-
-    deadline = Time.now + 5
-    sleep 0.02 until !writer.alive? || Time.now > deadline
-    expect(writer.alive?).to be(true), 'writer thread died after a queued non-StandardError Exception (issue #24)'
+  def push_follow_up(writer, message:)
+    writer.push(Legion::Logging::AsyncWriter::LogEntry.new(
+                  level: :info, message: message, writer_context: nil, segments: nil,
+                  method_ctx: nil, caller_trace: nil, conv_id: nil, request_id: nil,
+                  exchange_id: nil, chain_id: nil, force: false
+                ))
   end
 
-  it 'accepts subsequent logging after a queued non-StandardError Exception' do
-    push_killing_call_entry(writer)
-    deadline = Time.now + 5
-    sleep 0.02 until !writer.alive? || Time.now > deadline
+  it 'processes a bad deferred call, survives its Exception, and stays alive' do
+    writer.start
+    invoked = Queue.new
+    push_killing_call_entry(writer, invoked: invoked)
 
-    expect { logger.info('follow-up after bad entry') }.not_to raise_error
+    expect(invoked.pop(timeout: 3)).to eq(:invoked)
+    expect(writer.alive?).to be(true)
+  end
+
+  it 'processes a follow-up entry after a bad deferred call' do
+    writer.start
+    invoked = Queue.new
+    push_killing_call_entry(writer, invoked: invoked)
+
+    expect(invoked.pop(timeout: 3)).to eq(:invoked)
+    push_follow_up(writer, message: 'follow-up after bad entry')
+
+    expect(sink.pop(timeout: 3)).to eq('follow-up after bad entry')
+    expect(writer.alive?).to be(true)
   end
 end
