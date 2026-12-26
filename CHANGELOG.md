@@ -1,5 +1,10 @@
 # Legion::Logging Changelog
 
+## [1.5.22] - 2026-12-26
+
+### Fixed
+- Keep the async writer thread alive when a deferred `CallEntry` re-executes against live receiver state and raises a non-`StandardError` `Exception` (e.g. `RSpec::Mocks::MockExpectationError`). The exception is warned instead of terminating the writer, so subsequent log calls no longer raise `ClosedQueueError` (#24).
+
 ## [1.5.21] - 2026-10-30
 
 ### Changed

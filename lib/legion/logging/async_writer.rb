@@ -174,6 +174,12 @@ module Legion
         previous = entry.context.map { |key, _| [key, Thread.current[key]] }
         entry.context.each { |key, value| Thread.current[key] = value }
         entry.receiver.public_send(entry.method_name, *entry.arguments, **entry.keywords)
+      # A deferred call re-executes against live receiver state, so it can raise a
+      # non-StandardError Exception (e.g. RSpec::Mocks::MockExpectationError, which
+      # inherits Exception). Such an exception must not terminate the writer thread
+      # and poison process-wide logging (LegionIO/legion-logging#24).
+      rescue Exception => e # rubocop:disable Lint/RescueException
+        warn("legion-log-writer deferred call error: #{e.class}: #{e.message}")
       ensure
         previous&.each { |key, value| Thread.current[key] = value }
       end
