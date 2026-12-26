@@ -26,9 +26,6 @@ module Legion
             progname = @progname
           end
         end
-        if writer.current_thread?
-          return append_output(message: format_message(format_severity(severity), Time.now, progname, message))
-        end
         return append_output(message: format_message(format_severity(severity), Time.now, progname, message)) if writer.current_thread?
 
         enqueue_output(severity: severity, message: message, progname: progname)
