@@ -432,6 +432,56 @@ RSpec.describe Legion::Logging::Helper do
       expect(underlying_logger).to have_received(:fatal).with(/StandardError: fatal error/)
     end
 
+    it 'includes exception metadata on the synchronous forwarded event' do
+      events = []
+      Legion::Logging.log_writer = ->(event, **) { events << event }
+
+      subject.with_log_context(:memory_search) do
+        subject.handle_exception(StandardError.new('hook event'))
+      end
+
+      expect(events).to include(
+        hash_including(exception_class: 'StandardError', operation: 'memory_search')
+      )
+    ensure
+      Legion::Logging.log_writer = nil
+    end
+
+    it 'includes exception metadata on the asynchronous writer event' do
+      entries = []
+      async_writer = Class.new do
+        def initialize(entries)
+          @entries = entries
+        end
+
+        def alive?
+          true
+        end
+
+        def current_thread?
+          true
+        end
+
+        def push(entry)
+          @entries << entry
+        end
+      end.new(entries)
+      Legion::Logging.instance_variable_set(:@async_writer, async_writer)
+      Legion::Logging.log_writer = ->(_event, **) {}
+
+      subject.with_log_context(:memory_search) do
+        subject.handle_exception(StandardError.new('async hook event'))
+      end
+
+      entry = entries.find { |candidate| candidate.respond_to?(:writer_context) }
+      expect(entry.writer_context[:event]).to include(
+        exception_class: 'StandardError', operation: 'memory_search'
+      )
+    ensure
+      Legion::Logging.instance_variable_set(:@async_writer, nil)
+      Legion::Logging.log_writer = nil
+    end
+
     context 'with color enabled' do
       around do |example|
         was_enabled = Rainbow.enabled

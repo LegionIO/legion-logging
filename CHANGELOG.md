@@ -1,5 +1,15 @@
 # Legion::Logging Changelog
 
+## [1.5.23] - 2026-12-26
+
+### Added
+- Forward `exception_class` and `operation` on ordinary exception hook events for both synchronous and asynchronous logging.
+
+## [1.5.22] - 2026-12-20
+
+### Added
+- Batched worker-side output: the async writer now drains up to 64 queued entries per `with_output_batch` call, and `OutputLogger` accumulates their formatted output into a bounded (64 KiB) buffer flushed in a single device write. Oversized messages bypass the buffer and write directly.
+
 ## [1.5.21] - 2026-10-30
 
 ### Changed

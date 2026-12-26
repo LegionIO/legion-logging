@@ -512,11 +512,17 @@ module Legion
       def write_exception_to_log(exception, event, level, segments)
         prev_segs = Thread.current[:legion_log_segments]
         Thread.current[:legion_log_segments] = segments
+        prev_exception_context = Thread.current[:legion_log_exception_context]
+        Thread.current[:legion_log_exception_context] = {
+          exception_class: exception.class.name,
+          operation:       event[:method]
+        }.compact
 
         message = format_exception_output(exception, event)
         Legion::Logging.public_send(level, message) if Legion::Logging.respond_to?(level)
       ensure
         Thread.current[:legion_log_segments] = prev_segs
+        Thread.current[:legion_log_exception_context] = prev_exception_context
       end
 
       def format_exception_output(exception, event)

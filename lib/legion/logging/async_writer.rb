@@ -6,6 +6,8 @@ require_relative 'methods'
 module Legion
   module Logging
     class AsyncWriter
+      MAX_BATCH_ENTRIES = 64
+
       LogEntry = ::Data.define(:level, :message, :writer_context, :segments, :method_ctx, :caller_trace,
                                :conv_id, :request_id, :exchange_id, :chain_id, :force)
       EventEntry = ::Data.define(:callback, :event, :options)
@@ -109,7 +111,19 @@ module Legion
           entry = queue.pop
           break if entry.nil?
 
-          write_entry(entry)
+          if @logger.respond_to?(:with_output_batch)
+            @logger.with_output_batch do
+              write_entry(entry)
+              [queue.size, MAX_BATCH_ENTRIES - 1].min.times do
+                pending = queue.pop
+                return if pending.nil?
+
+                write_entry(pending)
+              end
+            end
+          else
+            write_entry(entry)
+          end
         end
       end
 
